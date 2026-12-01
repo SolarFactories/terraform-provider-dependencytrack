@@ -1,0 +1,1 @@
+terraform import dependencytrack_extension_config.internal vuln-analyzer/internal

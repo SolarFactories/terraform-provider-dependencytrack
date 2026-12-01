@@ -201,6 +201,7 @@ func (*dependencyTrackProvider) Resources(_ context.Context) []func() resource.R
 		NewTagNotificationRulesResource,
 		NewVulnerabilityPolicyResource,
 		NewSecretResource,
+		NewExtensionConfigResource,
 	}
 }
 
@@ -220,6 +221,9 @@ func (*dependencyTrackProvider) DataSources(_ context.Context) []func() datasour
 		NewPermissionsDataSource,
 		NewNotificationPublisherDataSource,
 		NewSecretMetadataDataSource,
+		NewExtensionPointsDataSource,
+		NewExtensionsDataSource,
+		NewExtensionConfigDataSource,
 	}
 }
 
