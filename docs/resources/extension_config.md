@@ -27,7 +27,7 @@ resource "dependencytrack_extension_config" "internal" {
 
 ### Required
 
-- `config` (String, Sensitive) JSON object containing the complete configuration. Secret reference fields must contain managed secret names, not credentials.
+- `config` (String, Sensitive) Extension Configuration. Must match the extension config schema as returned by DependencyTrack.
 - `extension` (String) Name of the extension.
 - `extension_point` (String) Name of the extension point.
 

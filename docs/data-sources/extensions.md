@@ -3,12 +3,12 @@
 page_title: "dependencytrack_extensions Data Source - dependencytrack"
 subcategory: ""
 description: |-
-  Lists extensions for an extension point. Requires API version >= 5.
+  Lists extensions metdata for an extension point. Requires API version >= 5.
 ---
 
 # dependencytrack_extensions (Data Source)
 
-Lists extensions for an extension point. Requires API version >= 5.
+Lists extensions metdata for an extension point. Requires API version >= 5.
 
 ## Example Usage
 
@@ -27,7 +27,7 @@ data "dependencytrack_extensions" "analyzers" {
 
 ### Read-Only
 
-- `extensions` (Attributes List) Available extensions. (see [below for nested schema](#nestedatt--extensions))
+- `extensions` (Attributes List) Available extension metadata. (see [below for nested schema](#nestedatt--extensions))
 
 <a id="nestedatt--extensions"></a>
 ### Nested Schema for `extensions`
@@ -35,6 +35,6 @@ data "dependencytrack_extensions" "analyzers" {
 Read-Only:
 
 - `configurable` (Boolean) Whether the extension is configurable.
-- `display_name` (String) Display name, if provided by the API.
+- `display_name` (String) Display name, if provided by the API. API 5.1+
 - `name` (String) Name of the extension.
 - `testable` (Boolean) Whether the extension is testable.

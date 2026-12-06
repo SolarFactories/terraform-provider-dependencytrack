@@ -16,7 +16,9 @@ func TestAccExtensionPointsDataSource(t *testing.T) {
 			Config: providerConfig + `
 data "dependencytrack_extension_points" "test" {}
 `,
-			Check: resource.TestCheckResourceAttrSet("data.dependencytrack_extension_points.test", "extension_points.0.name"),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttrSet("data.dependencytrack_extension_points.test", "extension_points.0.name"),
+			),
 		}},
 	})
 }

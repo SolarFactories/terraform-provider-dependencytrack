@@ -31,11 +31,10 @@ resource "dependencytrack_extension_config" "test" {
 				),
 			},
 			{
-				ResourceName:                         "dependencytrack_extension_config.test",
-				ImportState:                          true,
-				ImportStateId:                        "vuln-analyzer/internal",
-				ImportStateVerify:                    true,
-				ImportStateVerifyIdentifierAttribute: "extension_point",
+				ResourceName:      "dependencytrack_extension_config.test",
+				ImportState:       true,
+				ImportStateId:     "vuln-analyzer/internal",
+				ImportStateVerify: true,
 			},
 			{
 				Config: providerConfig + `

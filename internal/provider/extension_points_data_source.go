@@ -21,6 +21,7 @@ var (
 type (
 	extensionPointsDataSource struct {
 		client *dtrack.Client
+		semver *Semver
 	}
 
 	extensionPointsModel struct {
@@ -47,9 +48,13 @@ func (*extensionPointsDataSource) Schema(_ context.Context, _ datasource.SchemaR
 			"extension_points": schema.ListNestedAttribute{
 				Description: "Available extension points.",
 				Computed:    true,
-				NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
-					"name": schema.StringAttribute{Description: "Name of the extension point.", Computed: true},
-				}},
+				NestedObject: schema.NestedAttributeObject{
+					Attributes: map[string]schema.Attribute{
+						"name": schema.StringAttribute{
+							Description: "Name of the extension point.",
+							Computed:    true,
+						},
+					}},
 			},
 		},
 	}
@@ -57,23 +62,35 @@ func (*extensionPointsDataSource) Schema(_ context.Context, _ datasource.SchemaR
 
 func (d *extensionPointsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
 	tflog.Debug(ctx, "Reading Extension Points")
-	points, err := d.client.Extension.ListExtensionPoints(ctx)
+	extensionPoints, err := d.client.Extension.GetAllExtensionPoints(ctx)
 	if err != nil {
-		resp.Diagnostics.AddError("Unable to list extension points", "Error from: "+err.Error())
+		resp.Diagnostics.AddError(
+			"Unable to list extension points",
+			"Error from: "+err.Error(),
+		)
 		return
 	}
 
-	slices.SortFunc(points.Items, func(a, b dtrack.ListExtensionPointsResponseItem) int { return strings.Compare(a.Name, b.Name) })
-	state := extensionPointsModel{ExtensionPoints: Map(points.Items, func(point dtrack.ListExtensionPointsResponseItem) extensionPointModel {
-		return extensionPointModel{Name: types.StringValue(point.Name)}
-	})}
+	slices.SortStableFunc(extensionPoints.Items, func(a, b dtrack.ExtensionPoint) int {
+		return strings.Compare(a.Name, b.Name)
+	})
+	state := extensionPointsModel{
+		ExtensionPoints: Map(extensionPoints.Items, func(point dtrack.ExtensionPoint) extensionPointModel {
+			return extensionPointModel{
+				Name: types.StringValue(point.Name),
+			}
+		}),
+	}
 
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	diags := resp.State.Set(ctx, &state)
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	tflog.Debug(ctx, "Read Extension Points", map[string]any{"extension_points.#": len(state.ExtensionPoints)})
+	tflog.Debug(ctx, "Read Extension Points", map[string]any{
+		"extension_points.#": len(state.ExtensionPoints),
+	})
 }
 
 func (d *extensionPointsDataSource) Configure(_ context.Context, req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) {
@@ -89,4 +106,5 @@ func (d *extensionPointsDataSource) Configure(_ context.Context, req datasource.
 	}
 
 	d.client = clientInfoData.client
+	d.semver = clientInfoData.semver
 }

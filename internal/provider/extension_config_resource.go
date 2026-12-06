@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	dtrack "github.com/DependencyTrack/client-go"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -26,6 +27,7 @@ var (
 type (
 	extensionConfigResource struct {
 		client *dtrack.Client
+		semver *Semver
 	}
 
 	extensionConfigModel struct {
@@ -48,17 +50,21 @@ func (*extensionConfigResource) Schema(_ context.Context, _ resource.SchemaReque
 		Description: "Manages an extension configuration. Requires API version >= 5. Removing this resource leaves the configuration unchanged.",
 		Attributes: map[string]schema.Attribute{
 			"extension_point": schema.StringAttribute{
-				Description:   "Name of the extension point.",
-				Required:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description: "Name of the extension point.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"extension": schema.StringAttribute{
-				Description:   "Name of the extension.",
-				Required:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Description: "Name of the extension.",
+				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"config": schema.StringAttribute{
-				Description: "JSON object containing the complete configuration. Secret reference fields must contain managed secret names, not credentials.",
+				Description: "Extension Configuration. Must match the extension config schema as returned by DependencyTrack.",
 				Required:    true,
 				Sensitive:   true,
 			},
@@ -66,23 +72,291 @@ func (*extensionConfigResource) Schema(_ context.Context, _ resource.SchemaReque
 	}
 }
 
-func extensionIdentity(point, extension string) (dtrack.ExtensionIdentity, error) {
-	err := validateExtensionName(point)
-	if err != nil {
-		return dtrack.ExtensionIdentity{}, fmt.Errorf("invalid extension point: %w", err)
+func (r *extensionConfigResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
+	var plan extensionConfigModel
+	diags := req.Plan.Get(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
-	err = validateExtensionName(extension)
+	extensionPointName := plan.ExtensionPoint.ValueString()
+	extensionName := plan.Extension.ValueString()
+
+	tflog.Debug(ctx, "Creating Extension Configuration", map[string]any{
+		"extension_point": extensionPointName,
+		"extension":       extensionName,
+	})
+	err := r.uploadConfig(ctx, plan)
 	if err != nil {
-		return dtrack.ExtensionIdentity{}, fmt.Errorf("invalid extension: %w", err)
+		resp.Diagnostics.AddError(
+			"Within Create, unable to configure extension",
+			"Within extension "+extensionPointName+"/"+extensionName+", from inner: "+err.Error(),
+		)
+		return
 	}
 
-	return dtrack.ExtensionIdentity{ExtensionPointName: point, ExtensionName: extension}, nil
+	state := plan
+
+	diags = resp.State.Set(ctx, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Debug(ctx, "Created Extension Configuration", map[string]any{
+		"extension_point": state.ExtensionPoint.ValueString(),
+		"extension":       state.Extension.ValueString(),
+	})
 }
 
-func validateExtensionName(name string) error {
+func (r *extensionConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
+	var state extensionConfigModel
+	diags := req.State.Get(ctx, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	extensionPointName := state.ExtensionPoint.ValueString()
+	extensionName := state.Extension.ValueString()
+
+	if len(extensionPointName) == 0 {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("extension_point"),
+			"Unable to read extension config resource",
+			"Empty extension_point was provided",
+		)
+	}
+	if len(extensionName) == 0 {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("extension"),
+			"Unable to read extension config resource",
+			"Empty extension was provided",
+		)
+	}
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	identity := dtrack.ExtensionIdentity{
+		ExtensionPointName: extensionPointName,
+		ExtensionName:      extensionName,
+	}
+
+	tflog.Debug(ctx, "Reading Extension Configuration resource", map[string]any{
+		"extension_point": identity.ExtensionPointName,
+		"extension":       identity.ExtensionName,
+	})
+	newConfig, err := r.fetchConfig(ctx, identity)
+	if err != nil {
+		var apiErr *dtrack.APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
+			tflog.Warn(ctx, "Unable to locate extension for config. Configuration will be removed from state.", map[string]any{
+				"extension_point": identity.ExtensionPointName,
+				"extension":       identity.ExtensionName,
+			})
+			resp.State.RemoveResource(ctx)
+			return
+		}
+		resp.Diagnostics.AddError(
+			"Unable to read extension configuration resource",
+			"Within extension "+extensionPointName+"/"+extensionName+", from inner: "+err.Error(),
+		)
+		return
+	}
+
+	newState := state
+	newState.Config = PreferConfiguredValue(state.Config, *newConfig)
+
+	diags = resp.State.Set(ctx, &newState)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Debug(ctx, "Read Extension Configuration", map[string]any{
+		"extension_point": newState.ExtensionPoint.ValueString(),
+		"extension":       newState.Extension.ValueString(),
+	})
+}
+
+func (r *extensionConfigResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
+	var plan extensionConfigModel
+	diags := req.Plan.Get(ctx, &plan)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	extensionPointName := plan.ExtensionPoint.ValueString()
+	extensionName := plan.Extension.ValueString()
+
+	tflog.Debug(ctx, "Updating Extension Configuration", map[string]any{
+		"extension_point": extensionPointName,
+		"extension":       extensionName,
+	})
+	err := r.uploadConfig(ctx, plan)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to configure extension",
+			"Within extension "+extensionPointName+"/"+extensionName+", from inner: "+err.Error(),
+		)
+		return
+	}
+
+	newState := extensionConfigModel{
+		Extension:      types.StringValue(extensionName),
+		ExtensionPoint: types.StringValue(extensionPointName),
+		Config:         plan.Config, // Return previous.
+	}
+
+	diags = resp.State.Set(ctx, &newState)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Debug(ctx, "Updated Extension Configuration", map[string]any{
+		"extension_point": newState.ExtensionPoint.ValueString(),
+		"extension":       newState.Extension.ValueString(),
+	})
+}
+
+func (*extensionConfigResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
+	// API Configuration is retained, it just ceases to be managed by TF.
+	var state extensionConfigModel
+	diags := req.State.Get(ctx, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Debug(ctx, "Deleting Extension Configuration", map[string]any{
+		"extension_point": state.ExtensionPoint.ValueString(),
+		"extension":       state.Extension.ValueString(),
+	})
+}
+
+func (r *extensionConfigResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	parts := strings.Split(req.ID, "/")
+	if len(parts) != 2 {
+		resp.Diagnostics.AddError("Invalid import ID", "Expected <extension_point>/<extension>.")
+		return
+	}
+
+	identity, err := extensionIdentity(parts[0], parts[1])
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Invalid import ID",
+			err.Error(),
+		)
+		return
+	}
+
+	extensionConfig, err := r.fetchConfig(ctx, *identity)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Unable to import extension configuration",
+			"Within extension "+identity.ExtensionPointName+"/"+identity.ExtensionName+", from inner: "+err.Error(),
+		)
+		return
+	}
+
+	state := extensionConfigModel{
+		ExtensionPoint: types.StringValue(identity.ExtensionPointName),
+		Extension:      types.StringValue(identity.ExtensionName),
+		Config:         types.StringValue(*extensionConfig),
+	}
+	diags := resp.State.Set(ctx, &state)
+	resp.Diagnostics.Append(diags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	tflog.Debug(ctx, "Imported Extension Configuration", map[string]any{
+		"extension_point": state.ExtensionPoint.ValueString(),
+		"extension":       state.Extension.ValueString(),
+	})
+}
+
+func (r *extensionConfigResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+
+	clientInfoData, ok := req.ProviderData.(clientInfo)
+	if !ok {
+		resp.Diagnostics.AddError("Unexpected Configure Type",
+			fmt.Sprintf("Expected provider.clientInfo, got %T. Please report this issue to the provider developers.", req.ProviderData))
+		return
+	}
+
+	r.client = clientInfoData.client
+	r.semver = clientInfoData.semver
+}
+
+func (r *extensionConfigResource) fetchConfig(ctx context.Context, identity dtrack.ExtensionIdentity) (*string, error) {
+	config, err := r.client.Extension.GetConfig(ctx, identity)
+	if err != nil {
+		return nil, fmt.Errorf("read extension configuration: %w", err)
+	}
+
+	if config.Config == nil {
+		return nil, errors.New("the API did not return a configuration object")
+	}
+
+	value, err := json.Marshal(config.Config)
+	if err != nil {
+		return nil, fmt.Errorf("encode extension configuration: %w", err)
+	}
+
+	valueS := string(value)
+
+	return &valueS, nil
+}
+
+func (r *extensionConfigResource) uploadConfig(ctx context.Context, plan extensionConfigModel) error {
+	identity, err := extensionIdentity(plan.ExtensionPoint.ValueString(), plan.Extension.ValueString())
+	if err != nil {
+		return err
+	}
+
+	config, err := parseExtensionConfig(plan.Config.ValueString())
+	if err != nil {
+		return fmt.Errorf("invalid configuration: %w", err)
+	}
+
+	err = r.client.Extension.UpdateConfig(ctx, *identity, config)
+	var apiErr *dtrack.APIError
+	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotModified {
+		return nil
+	}
+
+	if err != nil {
+		return fmt.Errorf("update extension configuration: %w", err)
+	}
+
+	return nil
+}
+
+func extensionIdentity(point, extension string) (*dtrack.ExtensionIdentity, error) {
+	err := validateExtensionIdentitySegment(point)
+	if err != nil {
+		return nil, fmt.Errorf("invalid extension point: %w", err)
+	}
+
+	err = validateExtensionIdentitySegment(extension)
+	if err != nil {
+		return nil, fmt.Errorf("invalid extension: %w", err)
+	}
+
+	return &dtrack.ExtensionIdentity{ExtensionPointName: point, ExtensionName: extension}, nil
+}
+
+func validateExtensionIdentitySegment(name string) error {
 	if name == "" || strings.ContainsAny(name, "/?#%") || name == "." || name == ".." {
-		return errors.New("name must be a nonempty path segment without '/', '?', '#', or '%'")
+		return errors.New("extension identity segment must be a nonempty path segment without '/', '?', '#', or '%'")
 	}
 
 	return nil
@@ -106,200 +380,4 @@ func parseExtensionConfig(value string) (dtrack.ExtensionConfig, error) {
 	}
 
 	return dtrack.ExtensionConfig{Config: config}, nil
-}
-
-func (r *extensionConfigResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
-	var plan extensionConfigModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Creating Extension Configuration", map[string]any{
-		"extension_point": plan.ExtensionPoint.ValueString(), "extension": plan.Extension.ValueString(),
-	})
-	err := r.write(ctx, plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to configure extension", err.Error())
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Created Extension Configuration", map[string]any{
-		"extension_point": plan.ExtensionPoint.ValueString(), "extension": plan.Extension.ValueString(),
-	})
-}
-
-func (r *extensionConfigResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	var state extensionConfigModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	identity, err := extensionIdentity(state.ExtensionPoint.ValueString(), state.Extension.ValueString())
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid extension identity", err.Error())
-		return
-	}
-
-	tflog.Debug(ctx, "Reading Extension Configuration", map[string]any{
-		"extension_point": identity.ExtensionPointName, "extension": identity.ExtensionName,
-	})
-	value, err := r.readConfig(ctx, identity)
-	if err != nil {
-		var apiErr *dtrack.APIError
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound {
-			tflog.Warn(ctx, "Missing Extension Configuration. Will be removed from state.", map[string]any{
-				"extension_point": identity.ExtensionPointName, "extension": identity.ExtensionName,
-			})
-			resp.State.RemoveResource(ctx)
-			return
-		}
-		resp.Diagnostics.AddError("Unable to read extension configuration", err.Error())
-		return
-	}
-
-	state.Config = PreferConfiguredValue(state.Config, value)
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Read Extension Configuration", map[string]any{
-		"extension_point": identity.ExtensionPointName, "extension": identity.ExtensionName,
-	})
-}
-
-func (r *extensionConfigResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan extensionConfigModel
-	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Updating Extension Configuration", map[string]any{
-		"extension_point": plan.ExtensionPoint.ValueString(), "extension": plan.Extension.ValueString(),
-	})
-	err := r.write(ctx, plan)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to configure extension", err.Error())
-		return
-	}
-
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Updated Extension Configuration", map[string]any{
-		"extension_point": plan.ExtensionPoint.ValueString(), "extension": plan.Extension.ValueString(),
-	})
-}
-
-func (*extensionConfigResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
-	var state extensionConfigModel
-	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Removing Extension Configuration from state without changing the API", map[string]any{
-		"extension_point": state.ExtensionPoint.ValueString(), "extension": state.Extension.ValueString(),
-	})
-}
-
-func (r *extensionConfigResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	parts := strings.Split(req.ID, "/")
-	if len(parts) != 2 {
-		resp.Diagnostics.AddError("Invalid import ID", "Expected <extension_point>/<extension>.")
-		return
-	}
-
-	identity, err := extensionIdentity(parts[0], parts[1])
-	if err != nil {
-		resp.Diagnostics.AddError("Invalid import ID", err.Error())
-		return
-	}
-
-	value, err := r.readConfig(ctx, identity)
-	if err != nil {
-		resp.Diagnostics.AddError("Unable to import extension configuration", "Error from: "+err.Error())
-		return
-	}
-
-	state := extensionConfigModel{
-		ExtensionPoint: types.StringValue(identity.ExtensionPointName),
-		Extension:      types.StringValue(identity.ExtensionName),
-		Config:         types.StringValue(value),
-	}
-	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-
-	tflog.Debug(ctx, "Imported Extension Configuration", map[string]any{
-		"extension_point": identity.ExtensionPointName, "extension": identity.ExtensionName,
-	})
-}
-
-func (r *extensionConfigResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
-	if req.ProviderData == nil {
-		return
-	}
-
-	info, ok := req.ProviderData.(clientInfo)
-	if !ok {
-		resp.Diagnostics.AddError("Unexpected Configure Type",
-			fmt.Sprintf("Expected provider.clientInfo, got %T. Please report this issue to the provider developers.", req.ProviderData))
-		return
-	}
-
-	r.client = info.client
-}
-
-func (r *extensionConfigResource) readConfig(ctx context.Context, identity dtrack.ExtensionIdentity) (string, error) {
-	config, err := r.client.Extension.GetExtensionConfig(ctx, identity)
-	if err != nil {
-		return "", fmt.Errorf("read extension configuration: %w", err)
-	}
-
-	if config.Config == nil {
-		return "", errors.New("the API did not return a configuration object")
-	}
-
-	value, err := json.Marshal(config.Config)
-	if err != nil {
-		return "", fmt.Errorf("encode extension configuration: %w", err)
-	}
-
-	return string(value), nil
-}
-
-func (r *extensionConfigResource) write(ctx context.Context, plan extensionConfigModel) error {
-	identity, err := extensionIdentity(plan.ExtensionPoint.ValueString(), plan.Extension.ValueString())
-	if err != nil {
-		return err
-	}
-
-	config, err := parseExtensionConfig(plan.Config.ValueString())
-	if err != nil {
-		return fmt.Errorf("invalid configuration: %w", err)
-	}
-
-	err = r.client.Extension.UpdateExtensionConfig(ctx, identity, config)
-	var apiErr *dtrack.APIError
-	if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotModified {
-		return nil
-	}
-
-	if err != nil {
-		return fmt.Errorf("update extension configuration: %w", err)
-	}
-
-	return nil
 }

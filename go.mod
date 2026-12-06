@@ -12,7 +12,7 @@ require (
 	github.com/hashicorp/terraform-plugin-testing v1.16.0
 )
 
-replace github.com/DependencyTrack/client-go => github.com/SolarFactories/client-go v0.0.0-20261115202124-16d1b24e8ad4
+replace github.com/DependencyTrack/client-go => github.com/SolarFactories/client-go v0.0.0-20261130213701-3a61fd1ee104
 
 require (
 	github.com/ProtonMail/go-crypto v1.4.1 // indirect
