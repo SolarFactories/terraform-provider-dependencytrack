@@ -1,3 +1,27 @@
+## 1.28
+
+#### FEATURES
+- Add `dependencytrack_extension_config` data source.
+	- Thanks to [@BastiaanN](https://github.com/BastiaanN) for contributing.
+	- https://github.com/SolarFactories/terraform-provider-dependencytrack/pull/264
+- Add `dependencytrack_extension_points` data source.
+	- Thanks to [@BastiaanN](https://github.com/BastiaanN) for contributing.
+	- https://github.com/SolarFactories/terraform-provider-dependencytrack/pull/264
+- Add `dependencytrack_extensions` data source.
+	- Thanks to [@BastiaanN](https://github.com/BastiaanN) for contributing.
+	- https://github.com/SolarFactories/terraform-provider-dependencytrack/pull/264
+- Add `dependencytrack_extension_config` resource for updating the in-use config.
+	- Thanks to [@BastiaanN](https://github.com/BastiaanN) for contributing.
+	- https://github.com/SolarFactories/terraform-provider-dependencytrack/pull/264
+- Add `dependencytrack_secret_metadata` data source.
+- Add `dependencytrack_secret` resource.
+- Add automated testing and documented support for API `4.14.7`, `4.14.7-alpine`.
+- Add automated testing for API `5.2.2`.
+
+#### DEPENDENCIES
+- `actions/setup-go` `7.0.0` -> `7.1.0`
+- Update override for `github.com/DependencyTrack/client-go` within `github.com/SolarFactories/client-go`
+
 ## 1.27
 
 #### FEATURES
