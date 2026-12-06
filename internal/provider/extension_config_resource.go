@@ -31,6 +31,7 @@ type (
 	}
 
 	extensionConfigModel struct {
+		ID             types.String `tfsdk:"id"`
 		ExtensionPoint types.String `tfsdk:"extension_point"`
 		Extension      types.String `tfsdk:"extension"`
 		Config         types.String `tfsdk:"config"`
@@ -49,6 +50,10 @@ func (*extensionConfigResource) Schema(_ context.Context, _ resource.SchemaReque
 	resp.Schema = schema.Schema{
 		Description: "Manages an extension configuration. Requires API version >= 5. Removing this resource leaves the configuration unchanged.",
 		Attributes: map[string]schema.Attribute{
+			"id": schema.StringAttribute{
+				Description: "ID of the extension point. Has no meaning to DependencyTrack.",
+				Computed:    true,
+			},
 			"extension_point": schema.StringAttribute{
 				Description: "Name of the extension point.",
 				Required:    true,
@@ -96,7 +101,12 @@ func (r *extensionConfigResource) Create(ctx context.Context, req resource.Creat
 		return
 	}
 
-	state := plan
+	state := extensionConfigModel{
+		ID:             types.StringValue(extensionPointName + "/" + extensionName),
+		ExtensionPoint: types.StringValue(extensionPointName),
+		Extension:      types.StringValue(extensionName),
+		Config:         plan.Config,
+	}
 
 	diags = resp.State.Set(ctx, &state)
 	resp.Diagnostics.Append(diags...)
@@ -206,6 +216,7 @@ func (r *extensionConfigResource) Update(ctx context.Context, req resource.Updat
 	}
 
 	newState := extensionConfigModel{
+		ID:             types.StringValue(extensionPointName + "/" + extensionName),
 		Extension:      types.StringValue(extensionName),
 		ExtensionPoint: types.StringValue(extensionPointName),
 		Config:         plan.Config, // Return previous.
@@ -264,6 +275,7 @@ func (r *extensionConfigResource) ImportState(ctx context.Context, req resource.
 	}
 
 	state := extensionConfigModel{
+		ID:             types.StringValue(identity.ExtensionPointName + "/" + identity.ExtensionName),
 		ExtensionPoint: types.StringValue(identity.ExtensionPointName),
 		Extension:      types.StringValue(identity.ExtensionName),
 		Config:         types.StringValue(*extensionConfig),

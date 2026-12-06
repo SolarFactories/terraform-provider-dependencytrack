@@ -25,6 +25,7 @@ resource "dependencytrack_extension_config" "test" {
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dependencytrack_extension_config.test", "id", "vuln-analyzer/internal"),
 					resource.TestCheckResourceAttr("dependencytrack_extension_config.test", "extension_point", "vuln-analyzer"),
 					resource.TestCheckResourceAttr("dependencytrack_extension_config.test", "extension", "internal"),
 					resource.TestCheckResourceAttr("dependencytrack_extension_config.test", "config", `{"enabled":true}`),
@@ -33,7 +34,6 @@ resource "dependencytrack_extension_config" "test" {
 			{
 				ResourceName:      "dependencytrack_extension_config.test",
 				ImportState:       true,
-				ImportStateId:     "vuln-analyzer/internal",
 				ImportStateVerify: true,
 			},
 			{

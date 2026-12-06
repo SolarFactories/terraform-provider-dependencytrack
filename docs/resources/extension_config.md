@@ -31,6 +31,10 @@ resource "dependencytrack_extension_config" "internal" {
 - `extension` (String) Name of the extension.
 - `extension_point` (String) Name of the extension point.
 
+### Read-Only
+
+- `id` (String) ID of the extension point. Has no meaning to DependencyTrack.
+
 ## Import
 
 Import is supported using the following syntax:
