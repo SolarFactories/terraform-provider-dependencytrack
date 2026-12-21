@@ -81,7 +81,7 @@ jobs:
         api:
           # TLS Connectivity is between TF and Nginx, so is independent of API version.
           # Full API testing is handled in subsequent jobs. Therefore, this can be any compatible API version.
-          - "4.14.7-alpine"
+          - "4.14.8-alpine"
         provider:
           - "default"
           - "rootCA"
@@ -167,6 +167,7 @@ jobs:
       fail-fast: false
       matrix:
         terraform:
+         - '1.14.*'
          - '1.15.*'
          - '1.16.*'
          - '1.17.*'
@@ -188,6 +189,7 @@ jobs:
           - "4.14.5-alpine"
           - "4.14.6-alpine"
           - "4.14.7-alpine"
+          - "4.14.8-alpine"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test
@@ -260,6 +262,7 @@ jobs:
           - "4.14.5-alpine"
           - "4.14.6-alpine"
           - "4.14.7-alpine"
+          - "4.14.8-alpine"
         terraform:
           - '1.0.*'
           - '1.1.*'
@@ -275,7 +278,6 @@ jobs:
           - '1.11.*'
           - '1.12.*'
           - '1.13.*'
-          - '1.14.*'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test
@@ -319,6 +321,7 @@ jobs:
           - "5.2.0"
           - "5.2.1"
           - "5.2.2"
+          - "5.2.3"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-v5
@@ -361,6 +364,7 @@ jobs:
           - "5.2.0"
           - "5.2.1"
           - "5.2.2"
+          - "5.2.3"
         terraform:
           - '1.0.*'
           - '1.1.*'
