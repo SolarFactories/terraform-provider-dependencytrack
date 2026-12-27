@@ -39,7 +39,7 @@ data "dependencytrack_project" "example" {
 - `cpe` (String) Common Platform Enumeration for the Project. Standardised format v2.2 / v2.3 from MITRE / NIST
 - `group` (String) Namespace / group / vendor of the Project.
 - `id` (String) UUID of the project located.
-- `properties` (Attributes List) Existing properties within the Project. (see [below for nested schema](#nestedatt--properties))
+- `properties` (Attributes List) Existing properties within the Project - for API<5. For API v5+ use dependencytrack_project_properties. (see [below for nested schema](#nestedatt--properties))
 - `purl` (String) Package URL of the Project. Follows standardised format.
 - `swid` (String) SWID Tag ID. ISO/IEC 19770-2:2015
 - `tags` (List of String) Tags on the project.

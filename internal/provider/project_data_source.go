@@ -78,7 +78,7 @@ func (*projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, 
 				Computed:    true,
 			},
 			"properties": schema.ListNestedAttribute{
-				Description: "Existing properties within the Project.",
+				Description: "Existing properties within the Project - for API<5. For API v5+ use dependencytrack_project_properties.",
 				Computed:    true,
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -190,24 +190,28 @@ func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest
 		projectState.LastBOMImport = types.Int64Value(int64(project.LastBOMImport))
 	}
 
-	// TODO: V5: Removed `Project.Properties`
-	// https://dependencytrack.github.io/docs/next/reference/api/v5-breaking-changes/#project-resource
-	for _, property := range project.Properties {
-		model := projectPropertiesModel{
-			Group:       types.StringValue(property.Group),
-			Name:        types.StringValue(property.Name),
-			Value:       types.StringValue(property.Value),
-			Type:        types.StringValue(property.Type),
-			Description: types.StringValue(property.Description),
+	if d.semver.Gteq(NewSemver(5, 0, 0)) {
+		// https://dependencytrack.github.io/docs/next/reference/api/v5-breaking-changes/#project-resource
+		// Replaced use with `data dependencytrack_project_properties` datasource.
+		projectState.Properties = nil
+	} else {
+		for _, property := range project.Properties {
+			model := projectPropertiesModel{
+				Group:       types.StringValue(property.Group),
+				Name:        types.StringValue(property.Name),
+				Value:       types.StringValue(property.Value),
+				Type:        types.StringValue(property.Type),
+				Description: types.StringValue(property.Description),
+			}
+			projectState.Properties = append(projectState.Properties, model)
+			tflog.Debug(ctx, "Read Project's Property", map[string]any{
+				"group":       property.Group,
+				"name":        property.Name,
+				"value":       property.Value,
+				"type":        property.Type,
+				"description": property.Description,
+			})
 		}
-		projectState.Properties = append(projectState.Properties, model)
-		tflog.Debug(ctx, "Read Project's Property", map[string]any{
-			"group":       property.Group,
-			"name":        property.Name,
-			"value":       property.Value,
-			"type":        property.Type,
-			"description": property.Description,
-		})
 	}
 	if hasProjectIsLatestFeature(*d.semver) {
 		projectState.IsLatest = types.BoolValue(*project.IsLatest)
