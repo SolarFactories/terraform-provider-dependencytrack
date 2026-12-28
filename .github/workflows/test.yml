@@ -10,10 +10,7 @@ on:
     branches:
       - main
 
-# Testing only needs permissions to read the repository contents.
-permissions:
-  contents: "read"
-  id-token: "write"
+permissions: {}
 
 jobs:
   # Ensure project builds before running testing matrix
@@ -25,6 +22,8 @@ jobs:
       contents: "read"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
@@ -42,6 +41,8 @@ jobs:
       contents: "read"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
@@ -56,37 +57,127 @@ jobs:
           git diff --compact-summary --exit-code || \
             (echo; echo "Unexpected difference in directories after code generation. Run 'make generate' command and commit."; exit 1)
 
-  test_tls:
-    name: Terraform Provider TLS Tests
+  tls:
+    name: TLS Tests
     needs:
       - build
       - generate
-      - test_v4
-      - test_v5
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: "read"
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: dtrack
+          POSTGRES_USER: dtrack
+          POSTGRES_PASSWORD: dtrack
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    strategy:
+      fail-fast: false
+      matrix:
+        provider:
+          - "default"
+          - "rootCA"
+          - "mtls"
+          - "rootCA+mtls"
+     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create API env file
+        run: |
+          echo 'DT_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
+      - uses: ./.github/actions/test-docker
+        with:
+          # TLS Connectivity is between TF and Nginx, so is independent of API version.
+          # Full API testing is handled in subsequent jobs. Therefore, this can be any compatible API version.
+          api_image: ghcr.io/dependencytrack/apiserver:5.2.3
+          terraform_version: "1.17.*"
+          provider_config_key: ${{ matrix.provider }}
+          # Arbitrarily picked test. Uses Project, as that is the primary resource within DT.
+          tests_run_regex: "^TestAccProjectResource$"
+
+  oidc:
+    name: OIDC Tests
+    needs:
+      - build
+      - generate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: "read"
       id-token: "write"
     services:
-      api:
-        image: dependencytrack/apiserver:${{ matrix.api }}
+      db:
+        image: postgres:18-alpine
         env:
-          TELEMETRY_SUBMISSION_ENABLED_DEFAULT: false
-        ports:
-          - 8081:8080
+          POSTGRES_DB: dtrack
+          POSTGRES_USER: dtrack
+          POSTGRES_PASSWORD: dtrack
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create API env file
+        run: |
+          echo 'DT_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
+          echo 'DT_OIDC_ENABLED=true' >> /opt/docker.env
+          echo 'DT_OIDC_ISSUER=https://token.actions.githubusercontent.com' >> /opt/docker.env
+          echo 'DT_OIDC_CLIENT_ID=terraform-provider-dependencytrack' >> /opt/docker.env
+          echo 'DT_OIDC_USERNAME_CLAIM=sub' >> /opt/docker.env
+          echo 'DT_OIDC_USER_PROVISIONING=true' >> /opt/docker.env
+          echo 'DT_OIDC_TEAM_SYNCHRONIZATION=false' >> /opt/docker.env
+          echo 'DT_OUTBOUND_ALLOWED_DESTINATIONS=private' >> /opt/docker.env
+      - uses: ./.github/actions/test-docker
+        with:
+          # TLS Connectivity is between TF and Nginx, so is independent of API version.
+          # Full API testing is handled in subsequent jobs. Therefore, this can be any compatible API version.
+          api_image: ghcr.io/dependencytrack/apiserver:5.2.3
+          terraform_version: "1.17.*"
+          tests_run_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
+          enable_oidc: true
+
+  terraform:
+    name: Terraform version Tests
+    needs:
+      - build
+      - generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: "read"
+    services:
+      db:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: dtrack
+          POSTGRES_USER: dtrack
+          POSTGRES_PASSWORD: dtrack
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     strategy:
       fail-fast: false
       matrix:
-        api:
-          # TLS Connectivity is between TF and Nginx, so is independent of API version.
-          # Full API testing is handled in subsequent jobs. Therefore, this can be any compatible API version.
-          - "4.14.8-alpine"
-        provider:
-          - "default"
-          - "rootCA"
-          - "mtls"
-          - "rootCA+mtls"
         terraform:
           - '1.0.*'
           - '1.1.*'
@@ -108,191 +199,31 @@ jobs:
           - '1.17.*'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/test
         with:
-          terraform_version: ${{ matrix.terraform }}
-          provider_config_key: ${{ matrix.provider }}
-          # Arbitrarily picked test. Uses Project, as that is the primary resource within DT.
-          tests_run_regex: "^TestAccProjectResource$"
+          persist-credentials: false
+      - name: Create API env file
+        run: |
+          echo 'DT_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
+    - uses: ./.github/actions/test-docker
+      with:
+        # No functionality is intentionally dynamic for Terraform versions
+        # This tests the interaction between SDK and TF, so can be any compatible API version.
+        api_image: ghcr.io/dependencytrack/apiserver:5.2.3
+        terraform_version: ${{ matrix.terraform }}
+        tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
 
-
-  # Run acceptance tests in a matrix with Terraform CLI versions
-  test_v4:
-    # Test with just the latest testing version of Terraform, so that have one matrix with one instance per API version, to allow for easier navigating of jobs.
-    # Also ensures that if tests are going to fail against an API version, it only does so once, rather than e.g. 16 times.
-    name: Terraform Provider Acceptance Tests API v4
+  v4:
+    name: API v4 Tests
     needs:
       - build
       - generate
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    services:
-      api:
-        image: dependencytrack/apiserver:${{ matrix.api_version }}
-        env:
-          # TODO: Use external (to DT) DB
-          #ALPINE_DATABASE_MODE: external
-          #ALPINE_DATABASE_URL: "jdbc:postgresql://db:5432/dtrack"
-          #ALPINE_DATABASE_DRIVER: "org.postgresql.Driver"
-          #ALPINE_DATABASE_USERNAME: dtrack
-          #ALPINE_DATABASE_PASSWORD: dtrack
-          TELEMETRY_SUBMISSION_ENABLED_DEFAULT: false
-          # OIDC
-          # Alpine requires Sub, Username. Groups claim is only required if team_sync is enabled.
-          # Since able to reduce requirements down to info in ID Token, then can ignore absence of `/userinfo` endpoint.
-          # Client_ID should match aud in token - when requesting.
-          ALPINE_OIDC_ENABLED: true
-          ALPINE_OIDC_CLIENT_ID: "terraform-provider-dependencytrack"
-          ALPINE_OIDC_ISSUER: "https://token.actions.githubusercontent.com"
-          ALPINE_OIDC_USERNAME_CLAIM: "sub"
-          ALPINE_OIDC_USER_PROVISIONING: true
-          ALPINE_OIDC_TEAM_SYNCHRONIZATION: false
-        ports:
-          - 8081:8080
-#      db:
-#        image: postgres:17-alpine
-#        env:
-#          POSTGRES_DB: dtrack
-#          POSTGRES_USER: dtrack
-#          POSTGRES_PASSWORD: dtrack
-#        options: >-
-#          --health-cmd pg_isready
-#          --health-interval 10s
-#          --health-timeout 5s
-#          --health-retries 5
-#        ports:
-#          - 5432:5432
-
-    strategy:
-      fail-fast: false
-      matrix:
-        terraform:
-         - '1.14.*'
-         - '1.15.*'
-         - '1.16.*'
-         - '1.17.*'
-        api_version:
-          - "4.11.7"
-          - "4.12.7"
-          - "4.13.0"
-          - "4.13.1"
-          - "4.13.2"
-          - "4.13.3"
-          - "4.13.4"
-          - "4.13.5"
-          - "4.13.6-alpine"
-          - "4.14.0-alpine"
-          - "4.14.1-alpine"
-          - "4.14.2-alpine"
-          - "4.14.3-alpine"
-          - "4.14.4-alpine"
-          - "4.14.5-alpine"
-          - "4.14.6-alpine"
-          - "4.14.7-alpine"
-          - "4.14.8-alpine"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/test
-        with:
-          terraform_version: ${{ matrix.terraform }}
-
-  test_v4_comprehensive:
-    # Test across range of Terraform versions.
-    name: Terraform Provider Comprehensive Acceptance Tests API v4
-    needs:
-      - test_v4
-      - test_v5
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      api:
-        image: dependencytrack/apiserver:${{ matrix.api_version }}
-        env:
-          # TODO: Use external (to DT) DB
-          #ALPINE_DATABASE_MODE: external
-          #ALPINE_DATABASE_URL: "jdbc:postgresql://db:5432/dtrack"
-          #ALPINE_DATABASE_DRIVER: "org.postgresql.Driver"
-          #ALPINE_DATABASE_USERNAME: dtrack
-          #ALPINE_DATABASE_PASSWORD: dtrack
-          TELEMETRY_SUBMISSION_ENABLED_DEFAULT: false
-          # OIDC
-          # Alpine requires Sub, Username. Groups claim is only required if team_sync is enabled.
-          # Since able to reduce requirements down to info in ID Token, then can ignore absence of `/userinfo` endpoint.
-          # Client_ID should match aud in token - when requesting.
-          ALPINE_OIDC_ENABLED: true
-          ALPINE_OIDC_CLIENT_ID: "terraform-provider-dependencytrack"
-          ALPINE_OIDC_ISSUER: "https://token.actions.githubusercontent.com"
-          ALPINE_OIDC_USERNAME_CLAIM: "sub"
-          ALPINE_OIDC_USER_PROVISIONING: true
-          ALPINE_OIDC_TEAM_SYNCHRONIZATION: false
-        ports:
-          - 8081:8080
-#      db:
-#        image: postgres:17-alpine
-#        env:
-#          POSTGRES_DB: dtrack
-#          POSTGRES_USER: dtrack
-#          POSTGRES_PASSWORD: dtrack
-#        options: >-
-#          --health-cmd pg_isready
-#          --health-interval 10s
-#          --health-timeout 5s
-#          --health-retries 5
-#        ports:
-#          - 5432:5432
-
-    strategy:
-      fail-fast: false
-      matrix:
-        api_version:
-          - "4.11.7"
-          - "4.12.7"
-          - "4.13.0"
-          - "4.13.1"
-          - "4.13.2"
-          - "4.13.3"
-          - "4.13.4"
-          - "4.13.5"
-          - "4.13.6-alpine"
-          - "4.14.0-alpine"
-          - "4.14.1-alpine"
-          - "4.14.2-alpine"
-          - "4.14.3-alpine"
-          - "4.14.4-alpine"
-          - "4.14.5-alpine"
-          - "4.14.6-alpine"
-          - "4.14.7-alpine"
-          - "4.14.8-alpine"
-        terraform:
-          - '1.0.*'
-          - '1.1.*'
-          - '1.2.*'
-          - '1.3.*'
-          - '1.4.*'
-          - '1.5.*'
-          - '1.6.*'
-          - '1.7.*'
-          - '1.8.*'
-          - '1.9.*'
-          - '1.10.*'
-          - '1.11.*'
-          - '1.12.*'
-          - '1.13.*'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/test
-        with:
-          terraform_version: ${{ matrix.terraform }}
-
-  test_v5:
-    # Test with just the latest testing version of Terraform, so that have one matrix with one instance per API version, to allow for easier navigating of jobs.
-    # Also ensures that if tests are going to fail against an API version, it only does so once, rather than e.g. 16 times.
-    name: Terraform Provider Acceptance Tests API v5
-    needs:
-      - build
-      - generate
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    permissions:
+      contents: "read"
     services:
       db:
         image: postgres:18-alpine
@@ -305,38 +236,55 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-        ports:
-          - 5432:5432
     strategy:
       fail-fast: false
       matrix:
-        terraform:
-         - '1.17.*'
-        api_version:
-          - "5.0.2"
-          - "5.0.5"
-          - "5.1.0"
-          - "5.1.1"
-          - "5.1.2"
-          - "5.2.0"
-          - "5.2.1"
-          - "5.2.2"
-          - "5.2.3"
+        api:
+          - '4.11.7'
+          - '4.12.7'
+          - '4.13.0'
+          - '4.13.1'
+          - '4.13.2'
+          - '4.13.3'
+          - '4.13.4'
+          - '4.13.5'
+          - '4.13.6-alpine'
+          - '4.14.0-alpine'
+          - '4.14.1-alpine'
+          - '4.14.2-alpine'
+          - '4.14.3-alpine'
+          - '4.14.4-alpine'
+          - '4.14.5-alpine'
+          - '4.14.6-alpine'
+          - '4.14.7-alpine'
+          - '4.14.8-alpine'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/test-v5
         with:
-          terraform_version: ${{ matrix.terraform }}
-          api_version: ${{ matrix.api_version }}
+          persist-credentials: false
+      - name: Create API env file
+        run: |
+          echo 'ALPINE_DATABASE_MODE=external' >> /opt/docker.env
+          echo 'ALPINE_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'ALPINE_DATABASE_DRIVER=org.postgresql.Driver' >> /opt/docker.env
+          echo 'ALPINE_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'ALPINE_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'TELEMETRY_SUBMISSION_ENABLED_DEFAULT=false' >> /opt/docker.env
+      - uses: ./.github/actions/test-docker
+        with:
+          api_image: dependencytrack/apiserver:${{ matrix.api }}
+          terraform_version: '1.17.*'
+          tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
 
-  test_v5_comprehensive:
-    # Test across range of Terraform versions.
-    name: Terraform Provider Comprehensive Acceptance Tests API v5
+  v5:
+    name: API v5 Tests
     needs:
-      - test_v4
-      - test_v5
+      - build
+      - generate
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: "read"
     services:
       db:
         image: postgres:18-alpine
@@ -349,43 +297,33 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-        ports:
-          - 5432:5432
-
     strategy:
       fail-fast: false
       matrix:
-        api_version:
-          - "5.0.2"
-          - "5.0.5"
-          - "5.1.0"
-          - "5.1.1"
-          - "5.1.2"
-          - "5.2.0"
-          - "5.2.1"
-          - "5.2.2"
-          - "5.2.3"
-        terraform:
-          - '1.0.*'
-          - '1.1.*'
-          - '1.2.*'
-          - '1.3.*'
-          - '1.4.*'
-          - '1.5.*'
-          - '1.6.*'
-          - '1.7.*'
-          - '1.8.*'
-          - '1.9.*'
-          - '1.10.*'
-          - '1.11.*'
-          - '1.12.*'
-          - '1.13.*'
-          - '1.14.*'
-          - '1.15.*'
-          - '1.16.*'
+        api:
+          - '5.0.2'
+          - '5.0.5'
+          - '5.1.0'
+          - '5.1.1'
+          - '5.1.2'
+          - '5.2.0'
+          - '5.2.1'
+          - '5.2.2'
+          - '5.2.3'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/test-v5
         with:
-          terraform_version: ${{ matrix.terraform }}
-          api_version: ${{ matrix.api_version }}
+          persist-credentials: false
+      - name: Create API env file
+        run: |
+          echo 'DT_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
+    - uses: ./.github/actions/test-docker
+      with:
+        # No functionality is intentionally dynamic for Terraform versions
+        # This tests the interaction between SDK and TF, so can be any compatible API version.
+        api_image: ghcr.io/dependencytrack/apiserver:${{ matrix.api }}
+        terraform_version: '1.17.*'
+        tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
