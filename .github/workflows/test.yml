@@ -86,7 +86,7 @@ jobs:
           - "rootCA"
           - "mtls"
           - "rootCA+mtls"
-     steps:
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -207,13 +207,13 @@ jobs:
           echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
           echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
           echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
-    - uses: ./.github/actions/test-docker
-      with:
-        # No functionality is intentionally dynamic for Terraform versions
-        # This tests the interaction between SDK and TF, so can be any compatible API version.
-        api_image: ghcr.io/dependencytrack/apiserver:5.2.3
-        terraform_version: ${{ matrix.terraform }}
-        tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
+      - uses: ./.github/actions/test-docker
+        with:
+          # No functionality is intentionally dynamic for Terraform versions
+          # This tests the interaction between SDK and TF, so can be any compatible API version.
+          api_image: ghcr.io/dependencytrack/apiserver:5.2.3
+          terraform_version: ${{ matrix.terraform }}
+          tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
 
   v4:
     name: API v4 Tests
@@ -320,10 +320,10 @@ jobs:
           echo 'DT_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
           echo 'DT_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
           echo 'DT_TELEMETRY_SUBMISSION_DEFAULT_ENABLED=false' >> /opt/docker.env
-    - uses: ./.github/actions/test-docker
-      with:
-        # No functionality is intentionally dynamic for Terraform versions
-        # This tests the interaction between SDK and TF, so can be any compatible API version.
-        api_image: ghcr.io/dependencytrack/apiserver:${{ matrix.api }}
-        terraform_version: '1.17.*'
-        tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
+      - uses: ./.github/actions/test-docker
+        with:
+          # No functionality is intentionally dynamic for Terraform versions
+          # This tests the interaction between SDK and TF, so can be any compatible API version.
+          api_image: ghcr.io/dependencytrack/apiserver:${{ matrix.api }}
+          terraform_version: '1.17.*'
+          tests_skip_regex: "^(TestAccOidcAvailableDataSource)|(TestAccOidcLoginDataSource)$"
