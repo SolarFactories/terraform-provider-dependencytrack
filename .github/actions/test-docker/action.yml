@@ -34,7 +34,7 @@ runs:
     - name: Setup docker networks
       shell: bash
       run: |
-        if [ grep --quiet 'DT_OUTBOUND_ALLOWED_DESTINATIONS' /opt/docker.env ]; then
+        if [ "$(grep '^DT_OUTBOUND_ALLOWED_DESTINATIONS=' /opt/docker.env)" ]; then
           docker network create api
         else
           docker network create --internal api
@@ -43,6 +43,7 @@ runs:
         docker network create ingress
         DB_ID="$(docker ps --format json | jq 'select(.Image == "postgres:18-alpine") | .ID' -r)"
         docker network connect db "${DB_ID}"
+        docker inspect "${DB_ID}"
     - name: Start API
       shell: bash
       run: |
