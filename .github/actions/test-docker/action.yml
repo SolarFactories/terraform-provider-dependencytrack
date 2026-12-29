@@ -49,7 +49,7 @@ runs:
       run: |
         docker run --env-file /opt/docker.env \
           --volume 'data:/data' \
-          --tmpfs '/tmp' \
+          --volume '/tmp:/tmp' \
           --read-only \
           --network api \
           --network db \
