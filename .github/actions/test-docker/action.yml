@@ -85,7 +85,7 @@ runs:
           --volume '/opt/server_cert.pem:/opt/server_cert.pem:ro' \
           --volume '/opt/server_key.pem:/opt/server_key.pem:ro' \
           --volume '/opt/client_cert.pem:/opt/client_cert.pem:ro' \
-          --volume 'nginx.conf:/etc/nginx/nginx.conf:ro' \
+          --volume './nginx.conf:/etc/nginx/nginx.conf:ro' \
           --health-cmd 'wget localhost:8081/api/version -O /dev/null' \
           --health-interval '3s' \
           --health-retries 3 \
