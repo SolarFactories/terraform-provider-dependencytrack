@@ -74,6 +74,7 @@ runs:
         openssl req -newkey rsa:4096 -noenc -keyout /opt/client_key.pem -x509 -days 1 -out /opt/client_cert.pem -subj '/OU=DT_Provider'
 
         chmod 644 /opt/server_key.pem
+        touch nginx.pid
 
         docker run --detach \
           --publish '8081:8081' \
@@ -82,7 +83,8 @@ runs:
           --publish '8084:8084' \
           --tmpfs '/tmp/' \
           --volume 'ingress-cache:/var/cache/nginx/' \
-          --volume 'ingress-run:/var/run/' \
+          --volume './nginx.pid:/var/run/nginx/pid' \
+          --volume './nginx.pid:/run/nginx.pid' \
           --read-only \
           --network api \
           --network ingress \
