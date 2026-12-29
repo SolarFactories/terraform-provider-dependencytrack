@@ -42,7 +42,7 @@ runs:
         docker network create --internal db
         docker network create ingress
         DB_ID="$(docker ps --format json | jq 'select(.Image == "postgres:18-alpine") | .ID' -r)"
-        docker network connect db "${DB_ID}"
+        docker network connect db "${DB_ID}" --alias db
         docker inspect "${DB_ID}"
     - name: Start API
       shell: bash
