@@ -53,6 +53,10 @@ runs:
           --network api \
           --network db \
           --name api \
+          --health-cmd 'wget localhost:8080/api/version' \
+          --health-interval '5s' \
+          --health-retries 5 \
+          --health-timeout '3s' \
           --rm \
           ${{ inputs.api_image }}
     - name: Wait for API Healthy
@@ -77,9 +81,13 @@ runs:
           --volume '/opt/server_cert.pem:/opt/server_cert.pem:ro' \
           --volume '/opt/server_key.pem:/opt/server_key.pem:ro' \
           --volume '/opt/client_cert.pem:/opt/client_cert.pem:ro' \
+          --health-cmd 'wget localhost:8080/api/version' \
+          --health-interval '3s' \
+          --health-retries 3 \
+          --health-timeout '3s' \
           --name ingress \
           --rm \
-          ghcr.io/nginx/nginx-unprivileged:1.31.10-alpine3.24
+          ghcr.io/nginx/nginx-unprivileged:1.31.10-alpine3.24-slim
     - name: Wait for Ingress Healthy
       shell: bash
       run: |
