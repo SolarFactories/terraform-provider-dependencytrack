@@ -109,7 +109,7 @@ runs:
         terraform_wrapper: false
     - run: go mod download
       shell: bash
-    - run: Setup OIDC
+    - name: Setup OIDC
       if: ${{ inputs.enable_oidc }}
       shell: bash
       run: |
