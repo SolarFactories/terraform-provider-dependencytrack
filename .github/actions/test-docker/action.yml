@@ -81,8 +81,8 @@ runs:
           --publish '8083:8083' \
           --publish '8084:8084' \
           --tmpfs '/tmp/' \
-          --tmpfs '/var/cache/nginx/' \
-          --tmpfs '/var/run/' \
+          --volume 'ingress-cache:/var/cache/nginx/' \
+          --volume 'ingress-run:/var/run/' \
           --read-only \
           --network api \
           --network ingress \
