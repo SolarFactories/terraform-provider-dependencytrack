@@ -83,7 +83,6 @@ runs:
           --tmpfs '/tmp/' \
           --volume 'ingress-cache:/var/cache/nginx/' \
           --volume 'ingress-var-run:/var/run/nginx/' \
-          --volume 'ingress-run:/run/' \
           --read-only \
           --network api \
           --network ingress \
@@ -91,7 +90,7 @@ runs:
           --volume '/opt/server_key.pem:/opt/server_key.pem:ro' \
           --volume '/opt/client_cert.pem:/opt/client_cert.pem:ro' \
           --volume './nginx.conf:/etc/nginx/nginx.conf:ro' \
-          --health-cmd 'wget localhost:8081/api/version -O /dev/null' \
+          --health-cmd 'wget 127.0.0.1:8081/api/version -O /dev/null' \
           --health-interval '3s' \
           --health-retries 3 \
           --health-timeout '3s' \
