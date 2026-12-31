@@ -580,9 +580,24 @@ func (r *configPropertiesResource) Delete(ctx context.Context, req resource.Dele
 	configPropertiesReq := make([]dtrack.ConfigProperty, 0, len(state.Properties))
 
 	for _, propertyReq := range state.Properties {
+		group := propertyReq.Group.ValueString()
+		name := propertyReq.Name.ValueString()
+		if !ConfigPropertyAcceptsEmptyValue(group, name, propertyReq.Type.ValueString()) {
+			resp.Diagnostics.AddWarning(
+				"Unable to delete config property",
+				fmt.Sprintf("Config property: %s / %s does not accept an empty value, so has retained it's current value.", group, name),
+			)
+			tflog.Warn(ctx, "Unable to delete config property, since does not permit an empty value. It has retained it's current value.", map[string]any{
+				"group": group,
+				"name":  name,
+				"type":  propertyReq.Type.ValueString(),
+			})
+			return
+		}
+
 		configProperty := dtrack.ConfigProperty{
-			GroupName: propertyReq.Group.ValueString(),
-			Name:      propertyReq.Name.ValueString(),
+			GroupName: group,
+			Name:      name,
 			Value:     "",
 			Type:      propertyReq.Type.ValueString(),
 		}

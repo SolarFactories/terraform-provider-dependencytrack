@@ -274,7 +274,8 @@ linters:
       always: true # Default false
     misspell:
       locale: "UK" # Default "US"
-      ignore-rules: [] # Default []
+      ignore-rules:
+        - artifact
       extra-words: [] # Default []
       mode: "default" # Default ""
     mnd:
@@ -572,9 +573,6 @@ linters:
         linters:
           - godox
       - path: internal/provider/config_property_resource.go
-        linters:
-          - godox
-      - path: internal/provider/config_property_resource_test.go
         linters:
           - godox
       - path: internal/provider/http_client.go
