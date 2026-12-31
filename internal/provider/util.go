@@ -440,3 +440,16 @@ func (semver Semver) Gteq(other Semver) bool {
 func (semver Semver) Lt(other Semver) bool {
 	return !semver.Gteq(other)
 }
+
+func ConfigPropertyAcceptsEmptyValue(group, name, typ string) bool {
+	if group == "artifact" && name == "bom.validation.mode" && typ == "STRING" {
+		return false
+	}
+	if group == "artifact" && name == "bom.validation.tags.inclusive" && typ == "STRING" {
+		return false
+	}
+	if group == "artifact" && name == "bom.validation.tags.exclusive" && typ == "STRING" {
+		return false
+	}
+	return true
+}

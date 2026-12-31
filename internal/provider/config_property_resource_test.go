@@ -6,10 +6,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-func TestAccConfigPropertyResource(t *testing.T) {
+func TestAccConfigPropertyResourceV4(t *testing.T) {
 	if apiSemver.Major > 4 {
-		// TODO: Email is just an example config, so can be changed to something else that did not get removed.
-		t.Skip("TODO: Email config was removed from config properties, and moved to an extension point.")
+		t.SkipNow()
 	}
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -122,6 +121,96 @@ resource "dependencytrack_config_property" "testencrypted" {
 					resource.TestCheckResourceAttr("dependencytrack_config_property.testencrypted", "description",
 						"The optional password for the username used for authentication",
 					),
+				),
+			},
+		},
+	})
+}
+
+func TestAccConfigPropertyResourceV5(t *testing.T) {
+	if apiSemver.Major < 5 {
+		t.SkipNow()
+	}
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			// Create and Read testing.
+			{
+				Config: providerConfig + `
+resource "dependencytrack_config_property" "testbool" {
+	group = "access-management"
+	name = "acl.enabled"
+	value = "false"
+	type = "BOOLEAN"
+}
+resource "dependencytrack_config_property" "teststring" {
+	group = "artifact"
+	name = "bom.validation.mode"
+	value = "ENABLED"
+	type = "STRING"
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "id", "access-management/acl.enabled"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "group", "access-management"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "name", "acl.enabled"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "value", "false"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "type", "BOOLEAN"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "description",
+						"Flag to enable/disable access control to projects in the portfolio",
+					),
+					//
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "id", "artifact/bom.validation.mode"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "group", "artifact"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "name", "bom.validation.mode"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "value", "ENABLED"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "type", "STRING"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "description", "Flag to control the BOM validation mode"),
+				),
+			},
+			// ImportState testing.
+			{
+				ResourceName:      "dependencytrack_config_property.testbool",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				ResourceName:      "dependencytrack_config_property.teststring",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			// Update and Read testing.
+			{
+				Config: providerConfig + `
+resource "dependencytrack_config_property" "testbool" {
+	group = "access-management"
+	name = "acl.enabled"
+	value = "true"
+	type = "BOOLEAN"
+}
+resource "dependencytrack_config_property" "teststring" {
+	group = "artifact"
+	name = "bom.validation.mode"
+	value = "DISABLED"
+	type = "STRING"
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "id", "access-management/acl.enabled"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "group", "access-management"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "name", "acl.enabled"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "value", "true"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "type", "BOOLEAN"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.testbool", "description",
+						"Flag to enable/disable access control to projects in the portfolio",
+					),
+					//
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "id", "artifact/bom.validation.mode"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "group", "artifact"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "name", "bom.validation.mode"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "value", "DISABLED"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "type", "STRING"),
+					resource.TestCheckResourceAttr("dependencytrack_config_property.teststring", "description", "Flag to control the BOM validation mode"),
 				),
 			},
 		},

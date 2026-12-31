@@ -305,6 +305,20 @@ func (r *configPropertyResource) Delete(ctx context.Context, req resource.Delete
 		"name":  propertyReq.Name,
 		"type":  propertyReq.Type,
 	})
+
+	if !ConfigPropertyAcceptsEmptyValue(propertyReq.GroupName, propertyReq.Name, propertyReq.Type) {
+		resp.Diagnostics.AddWarning(
+			"Unable to delete config property",
+			fmt.Sprintf("Config property: %s / %s does not accept an empty value, so has retained it's current value.", propertyReq.GroupName, propertyReq.Name),
+		)
+		tflog.Warn(ctx, "Unable to delete config property, since does not permit an empty value. It has retained it's current value.", map[string]any{
+			"group": state.Group.ValueString(),
+			"name":  state.Name.ValueString(),
+			"type":  state.Type.ValueString(),
+		})
+		return
+	}
+
 	_, err := r.client.Config.Update(ctx, propertyReq)
 	if err != nil {
 		err := err.Error()
