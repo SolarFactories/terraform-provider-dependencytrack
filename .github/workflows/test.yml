@@ -108,7 +108,6 @@ jobs:
 
   oidc:
     name: OIDC Tests
-    if: false
     needs:
       - build
       - generate
@@ -157,7 +156,6 @@ jobs:
 
   terraform:
     name: Terraform version Tests
-    if: false
     needs:
       - build
       - generate
@@ -219,7 +217,6 @@ jobs:
 
   v4:
     name: API v4 Tests
-    if: false
     needs:
       - build
       - generate
@@ -281,7 +278,6 @@ jobs:
 
   v5:
     name: API v5 Tests
-    if: false
     needs:
       - build
       - generate
