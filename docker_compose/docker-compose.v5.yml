@@ -27,7 +27,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: ghcr.io/dependencytrack/frontend:5.1.1
+    image: ghcr.io/dependencytrack/frontend:5.2.3
     environment:
       API_BASE_URL: "http://localhost:9081"
     ports:
