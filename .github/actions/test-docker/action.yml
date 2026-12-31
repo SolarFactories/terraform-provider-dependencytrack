@@ -130,7 +130,7 @@ runs:
     - run: go mod download
       shell: bash
     - name: Setup OIDC
-      if: ${{ inputs.enable_oidc }}
+      if: ${{ inputs.enable_oidc == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
