@@ -32,7 +32,6 @@ resource "dependencytrack_project_property" "test2" {
 	description = "Description2"
 }
 
-
 data "dependencytrack_project_properties" "test" {
 	project = dependencytrack_project.test.id
 	depends_on = [
@@ -60,6 +59,14 @@ data "dependencytrack_project_properties" "test" {
 					resource.TestCheckResourceAttr("data.dependencytrack_project_properties.test", "properties.1.type", "INTEGER"),
 					resource.TestCheckResourceAttr("data.dependencytrack_project_properties.test", "properties.1.description", "Description2"),
 				),
+			},
+			{
+				// NOTE: Would otherwise attempt to delete project properties in parallel with project.
+				Config: providerConfig + `
+resource "dependencytrack_project" "test" {
+	name = "ProjectPropertiesDataSourceTest"
+}
+`,
 			},
 		},
 	})
