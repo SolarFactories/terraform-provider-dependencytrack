@@ -265,10 +265,10 @@ jobs:
       - name: Create API env file
         run: |
           echo 'ALPINE_DATABASE_MODE=external' >> /opt/docker.env
-          echo 'ALPINE_DATASOURCE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
+          echo 'ALPINE_DATABASE_URL=jdbc:postgresql://db:5432/dtrack' >> /opt/docker.env
           echo 'ALPINE_DATABASE_DRIVER=org.postgresql.Driver' >> /opt/docker.env
-          echo 'ALPINE_DATASOURCE_USERNAME=dtrack' >> /opt/docker.env
-          echo 'ALPINE_DATASOURCE_PASSWORD=dtrack' >> /opt/docker.env
+          echo 'ALPINE_DATABASE_USERNAME=dtrack' >> /opt/docker.env
+          echo 'ALPINE_DATABASE_PASSWORD=dtrack' >> /opt/docker.env
           echo 'TELEMETRY_SUBMISSION_ENABLED_DEFAULT=false' >> /opt/docker.env
       - uses: ./.github/actions/test-docker
         with:
